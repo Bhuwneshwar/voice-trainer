@@ -2,6 +2,8 @@
 
 Android application (Kotlin + Jetpack Compose) for collecting wake-word & negative speech datasets (`WAV, PCM 16-bit, mono, 16 kHz`), syncing datasets to Google Drive, training custom wake-word (`openWakeWord` -> `hello_max.onnx`) and separate personal voice-verification (`voice_verifier.onnx`) models in Google Colab, and validating/managing ONNX models on Android.
 
+See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the complete architecture, database schema, screen breakdown, and ML context summary.
+
 ## Architecture Overview
 
 - `audio`: `AudioRecord` PCM capture (Start/Pause/Resume/Stop), `AudioFocus` interruption handling, 44-byte RIFF/WAVE encoding & validation, `AudioTrack` playback, and quality validation (RMS dBFS, peak amplitude, clipping, minimum duration).
