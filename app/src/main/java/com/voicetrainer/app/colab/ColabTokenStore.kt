@@ -18,10 +18,8 @@ data class ColabAuthSession(
     val refreshToken: String = "",
     val expiresAtMs: Long = 0L,
     val clientId: String = "",
-    val clientSecret: String = "",
     val backendUrl: String = "",
-    val accountEmail: String = "",
-    val isManualToken: Boolean = false
+    val accountEmail: String = ""
 ) {
     val isSignedIn: Boolean
         get() = accessToken.isNotBlank() || refreshToken.isNotBlank()
@@ -50,10 +48,8 @@ class ColabTokenStore(context: Context) {
             "refreshToken" to session.refreshToken,
             "expiresAtMs" to session.expiresAtMs,
             "clientId" to session.clientId,
-            "clientSecret" to session.clientSecret,
             "backendUrl" to session.backendUrl,
-            "accountEmail" to session.accountEmail,
-            "isManualToken" to session.isManualToken
+            "accountEmail" to session.accountEmail
         )
         val json = MiniJson.stringify(map)
         val encrypted = encrypt(json)
@@ -72,7 +68,6 @@ class ColabTokenStore(context: Context) {
             "verifier" to pending.verifier,
             "state" to pending.state,
             "clientId" to pending.clientId,
-            "clientSecret" to pending.clientSecret,
             "backendUrl" to pending.backendUrl,
             "createdAtMs" to pending.createdAtMs
         )
@@ -103,7 +98,6 @@ class ColabTokenStore(context: Context) {
                 verifier = verifier,
                 state = state,
                 clientId = clientId,
-                clientSecret = map.str("clientSecret").orEmpty(),
                 backendUrl = map.str("backendUrl").orEmpty(),
                 createdAtMs = createdAt
             )
@@ -126,10 +120,8 @@ class ColabTokenStore(context: Context) {
                 refreshToken = map.str("refreshToken").orEmpty(),
                 expiresAtMs = map.numLong("expiresAtMs") ?: 0L,
                 clientId = map.str("clientId").orEmpty(),
-                clientSecret = map.str("clientSecret").orEmpty(),
                 backendUrl = map.str("backendUrl").orEmpty(),
-                accountEmail = map.str("accountEmail").orEmpty(),
-                isManualToken = map.bool("isManualToken") ?: false
+                accountEmail = map.str("accountEmail").orEmpty()
             )
         }.getOrDefault(ColabAuthSession())
     }

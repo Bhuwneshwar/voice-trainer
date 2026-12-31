@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.voicetrainer.app.VoiceTrainerApp
 import com.voicetrainer.app.audio.AudioConfig
+import com.voicetrainer.app.audio.AudioInputStatus
 import com.voicetrainer.app.audio.AudioPlayer
 import com.voicetrainer.app.audio.AudioQualityReport
 import com.voicetrainer.app.audio.AudioRecordEngine
@@ -37,6 +38,8 @@ data class StagedTake(
 data class RecordingStudioUiState(
     val hasMicPermission: Boolean = false,
     val permissionRequestedOnce: Boolean = false,
+    val audioInput: AudioInputStatus = AudioInputStatus(),
+    val useBluetoothMic: Boolean = true,
     val wakePhrase: String = AudioConfig.DEFAULT_WAKE_PHRASE,
     val recorder: RecorderSnapshot = RecorderSnapshot(),
     val playback: PlaybackState = PlaybackState(),
@@ -81,6 +84,11 @@ class RecordingStudioViewModel(application: Application) : AndroidViewModel(appl
             }
         }
         viewModelScope.launch {
+            recordEngine.audioInput.collect { input ->
+                _uiState.update { it.copy(audioInput = input) }
+            }
+        }
+        viewModelScope.launch {
             audioPlayer.state.collect { pb ->
                 _uiState.update { it.copy(playback = pb) }
             }
@@ -92,7 +100,17 @@ class RecordingStudioViewModel(application: Application) : AndroidViewModel(appl
             appContext,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+        recordEngine.refreshAudioDevices()
         _uiState.update { it.copy(hasMicPermission = granted) }
+    }
+
+    fun onBluetoothPermissionResult() {
+        recordEngine.refreshAudioDevices()
+    }
+
+    fun setUseBluetoothMic(enabled: Boolean) {
+        recordEngine.useBluetoothMic = enabled
+        _uiState.update { it.copy(useBluetoothMic = enabled) }
     }
 
     fun onPermissionResult(granted: Boolean) {

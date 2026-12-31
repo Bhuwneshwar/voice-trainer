@@ -24,9 +24,7 @@ data class ModelManagerUiState(
     val filter: ModelPipelineFilter = ModelPipelineFilter.ALL,
     val models: List<ModelEntity> = emptyList(),
     val filteredModels: List<ModelEntity> = emptyList(),
-    val safFolderUri: String? = null,
     val isBusy: Boolean = false,
-    val downloadProgress: Int? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -34,7 +32,6 @@ data class ModelManagerUiState(
 class ModelManagerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VoiceTrainerApp
     private val modelRepository = app.modelRepository
-    private val preferences = app.preferences
 
     private val selectedFilter = MutableStateFlow(ModelPipelineFilter.ALL)
 
@@ -45,9 +42,8 @@ class ModelManagerViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             combine(
                 modelRepository.observeModels(),
-                selectedFilter,
-                preferences.driveFolderUri
-            ) { list, filter, safUri ->
+                selectedFilter
+            ) { list, filter ->
                 val filtered = when (filter) {
                     ModelPipelineFilter.ALL -> list
                     ModelPipelineFilter.WAKE_WORD -> list.filter {
@@ -60,8 +56,7 @@ class ModelManagerViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.value.copy(
                     filter = filter,
                     models = list,
-                    filteredModels = filtered,
-                    safFolderUri = safUri
+                    filteredModels = filtered
                 )
             }.collect { updated ->
                 _uiState.value = updated
@@ -98,64 +93,6 @@ class ModelManagerViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun downloadOnnxFromUrl(url: String, pipelineType: String, version: String) {
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(isBusy = true, downloadProgress = 0, statusMessage = null, errorMessage = null)
-            }
-            modelRepository.downloadFromUrl(
-                url = url,
-                pipelineType = pipelineType,
-                version = version,
-                onProgress = { pct ->
-                    _uiState.update { it.copy(downloadProgress = pct) }
-                }
-            ).onSuccess { model ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        downloadProgress = null,
-                        statusMessage = "Downloaded & verified ${model.fileName} (${model.version})."
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        downloadProgress = null,
-                        errorMessage = err.message ?: "Model download failed"
-                    )
-                }
-            }
-        }
-    }
-
-    fun scanSafFolderForModels() {
-        val rawUri = _uiState.value.safFolderUri ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true, statusMessage = null, errorMessage = null) }
-            modelRepository.importFromSafFolder(Uri.parse(rawUri)).onSuccess { count ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = if (count > 0) {
-                            "Imported $count ONNX model(s) from SAF folder."
-                        } else {
-                            "No valid .onnx models found in SAF models/ folders."
-                        }
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        errorMessage = err.message ?: "Failed to scan SAF folder"
-                    )
-                }
-            }
-        }
-    }
-
     fun toggleActivate(model: ModelEntity) {
         viewModelScope.launch {
             modelRepository.toggleActivate(model.id).onSuccess { updated ->
@@ -171,34 +108,6 @@ class ModelManagerViewModel(application: Application) : AndroidViewModel(applica
                 }
             }.onFailure { err ->
                 _uiState.update { it.copy(errorMessage = err.message ?: "Activation failed") }
-            }
-        }
-    }
-
-    fun testInference(model: ModelEntity) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true, errorMessage = null) }
-            modelRepository.testInference(model.id).onSuccess { res ->
-                _uiState.update {
-                    if (res.success) {
-                        it.copy(
-                            isBusy = false,
-                            statusMessage = "${model.fileName} inference OK (${res.latencyMs} ms): ${res.outputSummary}"
-                        )
-                    } else {
-                        it.copy(
-                            isBusy = false,
-                            errorMessage = "${model.fileName} check failed: ${res.outputSummary}"
-                        )
-                    }
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        errorMessage = err.message ?: "Inference check failed"
-                    )
-                }
             }
         }
     }

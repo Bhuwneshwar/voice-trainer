@@ -14,8 +14,8 @@ interface ModelDao {
     @Query("SELECT * FROM models WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ModelEntity?
 
-    @Query("SELECT * FROM models WHERE sha256 = :sha256 AND pipelineType = :pipelineType LIMIT 1")
-    suspend fun findByHashAndPipeline(sha256: String, pipelineType: String): ModelEntity?
+    @Query("SELECT * FROM models WHERE pipelineType = :pipelineType AND isActive = 1 LIMIT 1")
+    suspend fun getActiveForPipeline(pipelineType: String): ModelEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ModelEntity)

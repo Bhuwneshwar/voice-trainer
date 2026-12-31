@@ -21,18 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -74,11 +70,6 @@ fun ModelManagerScreen(
     var showImportConfigDialog by remember { mutableStateOf(false) }
     var importPipeline by remember { mutableStateOf(TrainingRunEntity.PIPELINE_WAKE_WORD) }
     var importVersion by remember { mutableStateOf("v1.0.0") }
-
-    var showDownloadDialog by remember { mutableStateOf(false) }
-    var downloadUrl by remember { mutableStateOf("") }
-    var downloadPipeline by remember { mutableStateOf(TrainingRunEntity.PIPELINE_WAKE_WORD) }
-    var downloadVersion by remember { mutableStateOf("v1.0.0") }
 
     var exportTargetModel by remember { mutableStateOf<ModelEntity?>(null) }
     var deleteTargetModel by remember { mutableStateOf<ModelEntity?>(null) }
@@ -171,64 +162,21 @@ fun ModelManagerScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
-                state.downloadProgress?.let { pct ->
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { pct / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = CyanPrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Downloading... $pct%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CyanPrimary
-                    )
-                }
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
+                Button(
+                    onClick = { showImportConfigDialog = true },
+                    enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyanPrimary,
+                        contentColor = NavyDeep
+                    )
                 ) {
-                    Button(
-                        onClick = { showImportConfigDialog = true },
-                        enabled = !state.isBusy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CyanPrimary,
-                            contentColor = NavyDeep
-                        )
-                    ) {
-                        Icon(Icons.Rounded.FileUpload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Import", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { showDownloadDialog = true },
-                        enabled = !state.isBusy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                    ) {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("URL", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (state.safFolderUri != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { viewModel.scanSafFolderForModels() },
-                        enabled = !state.isBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pull Models from SAF Folder")
-                    }
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Import .onnx Model", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -268,7 +216,6 @@ fun ModelManagerScreen(
                     model = model,
                     isBusy = state.isBusy,
                     onToggleActivate = { viewModel.toggleActivate(model) },
-                    onTestInference = { viewModel.testInference(model) },
                     onExportDownloads = { viewModel.exportToDownloads(model) },
                     onExportSaf = {
                         exportTargetModel = model
@@ -312,50 +259,6 @@ fun ModelManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showImportConfigDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (showDownloadDialog) {
-        AlertDialog(
-            onDismissRequest = { showDownloadDialog = false },
-            title = { Text("Download ONNX Model") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = downloadUrl,
-                        onValueChange = { downloadUrl = it },
-                        singleLine = true,
-                        label = { Text("Direct HTTPS .onnx URL") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    PipelineSelectorRow(
-                        selected = downloadPipeline,
-                        onSelect = { downloadPipeline = it }
-                    )
-                    OutlinedTextField(
-                        value = downloadVersion,
-                        onValueChange = { downloadVersion = it },
-                        singleLine = true,
-                        label = { Text("Model version") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDownloadDialog = false
-                        viewModel.downloadOnnxFromUrl(downloadUrl, downloadPipeline, downloadVersion)
-                    }
-                ) {
-                    Text("Download")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDownloadDialog = false }) {
                     Text("Cancel")
                 }
             }
@@ -416,7 +319,6 @@ private fun ModelCard(
     model: ModelEntity,
     isBusy: Boolean,
     onToggleActivate: () -> Unit,
-    onTestInference: () -> Unit,
     onExportDownloads: () -> Unit,
     onExportSaf: () -> Unit,
     onDelete: () -> Unit
@@ -465,36 +367,20 @@ private fun ModelCard(
             color = TextSecondary
         )
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
+        Button(
+            onClick = onToggleActivate,
+            enabled = !isBusy && model.isValidOnnx,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (model.isActive) AmberWarning else EmeraldSuccess,
+                contentColor = NavyDeep
+            )
         ) {
-            Button(
-                onClick = onToggleActivate,
-                enabled = !isBusy && model.isValidOnnx,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (model.isActive) AmberWarning else EmeraldSuccess,
-                    contentColor = NavyDeep
-                )
-            ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (model.isActive) "Deactivate" else "Activate", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-            OutlinedButton(
-                onClick = onTestInference,
-                enabled = !isBusy && model.isValidOnnx,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Sanity Test", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (model.isActive) "Deactivate" else "Activate", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         Spacer(modifier = Modifier.height(8.dp))
         FlowRow(

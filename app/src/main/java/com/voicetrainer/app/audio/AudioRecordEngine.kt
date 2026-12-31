@@ -37,6 +37,7 @@ data class RecorderSnapshot(
     val durationMs: Long = 0L,
     val currentLevel: Float = 0f,
     val waveformBars: List<Float> = emptyList(),
+    val inputLabel: String = "Phone Mic",
     val interruptionReason: String? = null
 )
 
@@ -48,6 +49,16 @@ class AudioRecordEngine(private val context: Context) {
     private val tag = "AudioRecordEngine"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val btRouter = BluetoothAudioRouter(context)
+
+    @Volatile
+    var useBluetoothMic: Boolean = true
+
+    val audioInput: StateFlow<AudioInputStatus> = btRouter.status
+
+    fun refreshAudioDevices() {
+        btRouter.refreshDevices()
+    }
 
     private val tempDir = File(context.cacheDir, "studio_temp").apply { mkdirs() }
     private var pcmTempFile: File? = null
@@ -80,7 +91,10 @@ class AudioRecordEngine(private val context: Context) {
 
         val newPcm = File(tempDir, "capture_${System.currentTimeMillis()}.pcm")
         pcmTempFile = newPcm
-        _snapshot.value = RecorderSnapshot(status = RecorderStatus.RECORDING)
+        _snapshot.value = RecorderSnapshot(
+            status = RecorderStatus.RECORDING,
+            inputLabel = btRouter.status.value.activeInputLabel
+        )
 
         beginCapture(newPcm, append = false)
     }
@@ -148,6 +162,7 @@ class AudioRecordEngine(private val context: Context) {
                 rec.release()
             }
             audioRecord = null
+            btRouter.release()
             abandonAudioFocus()
             cleanupTempPcm()
         }
@@ -169,39 +184,49 @@ class AudioRecordEngine(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private suspend fun beginCapture(pcmFile: File, append: Boolean): Result<Unit> {
+        val (audioSource, preferredBtDevice) = btRouter.activatePreferredInput(useBluetoothMic)
         val minBuf = AudioRecord.getMinBufferSize(
             AudioConfig.SAMPLE_RATE_HZ,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
         if (minBuf == AudioRecord.ERROR || minBuf == AudioRecord.ERROR_BAD_VALUE) {
-            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE)
+            btRouter.deactivate()
+            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE, inputLabel = btRouter.status.value.activeInputLabel)
             return Result.failure(IllegalStateException("Device does not support 16 kHz mono PCM"))
         }
 
         val bufferBytes = (minBuf * 2).coerceAtLeast(4096)
         val recorder = try {
             AudioRecord(
-                MediaRecorder.AudioSource.MIC,
+                audioSource,
                 AudioConfig.SAMPLE_RATE_HZ,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 bufferBytes
-            )
+            ).also { rec ->
+                if (preferredBtDevice != null) {
+                    runCatching { rec.setPreferredDevice(preferredBtDevice) }
+                }
+            }
         } catch (se: SecurityException) {
-            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE)
+            btRouter.deactivate()
+            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE, inputLabel = btRouter.status.value.activeInputLabel)
             return Result.failure(se)
         } catch (t: Throwable) {
-            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE)
+            btRouter.deactivate()
+            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE, inputLabel = btRouter.status.value.activeInputLabel)
             return Result.failure(t)
         }
 
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE)
+            btRouter.deactivate()
+            _snapshot.value = RecorderSnapshot(status = RecorderStatus.IDLE, inputLabel = btRouter.status.value.activeInputLabel)
             return Result.failure(IllegalStateException("AudioRecord failed to initialize"))
         }
 
+        _snapshot.update { it.copy(inputLabel = btRouter.status.value.activeInputLabel) }
         requestAudioFocus()
         audioRecord = recorder
         recorder.startRecording()
@@ -273,6 +298,8 @@ class AudioRecordEngine(private val context: Context) {
         }
         job?.join()
         rec?.let { runCatching { it.release() } }
+        btRouter.deactivate()
+        _snapshot.update { it.copy(inputLabel = btRouter.status.value.activeInputLabel) }
     }
 
     private fun requestAudioFocus() {

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,10 +26,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -44,6 +47,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -109,6 +113,12 @@ fun RecordingStudioScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         viewModel.onPermissionResult(granted)
+    }
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.onBluetoothPermissionResult()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -211,6 +221,12 @@ fun RecordingStudioScreen(
         item {
             RecorderConsoleCard(
                 state = state,
+                onToggleBluetooth = { viewModel.setUseBluetoothMic(it) },
+                onRequestBluetoothPerm = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                },
                 onStart = {
                     if (state.hasMicPermission) {
                         viewModel.startRecording()
@@ -344,6 +360,8 @@ fun RecordingStudioScreen(
 @Composable
 private fun RecorderConsoleCard(
     state: RecordingStudioUiState,
+    onToggleBluetooth: (Boolean) -> Unit,
+    onRequestBluetoothPerm: () -> Unit,
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -352,6 +370,8 @@ private fun RecorderConsoleCard(
 ) {
     val snap = state.recorder
     val isRecording = snap.status == RecorderStatus.RECORDING
+    val btActive = state.audioInput.isBluetoothActive
+    val btConnected = state.audioInput.isBluetoothConnected
     val badgeColor = when (snap.status) {
         RecorderStatus.RECORDING -> CoralError
         RecorderStatus.PAUSED -> AmberWarning
@@ -375,6 +395,70 @@ private fun RecorderConsoleCard(
                 style = MaterialTheme.typography.headlineMedium,
                 fontFamily = FontFamily.Monospace
             )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = if (btConnected) Icons.Rounded.BluetoothAudio else Icons.Rounded.PhoneAndroid,
+                    contentDescription = null,
+                    tint = if (btActive) CyanPrimary else if (btConnected) EmeraldSuccess else AmberWarning
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isRecording) snap.inputLabel else state.audioInput.activeInputLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            StatusBadge(
+                text = when {
+                    btActive -> "BT Active"
+                    btConnected -> "BT Ready"
+                    else -> "Phone Mic"
+                },
+                color = when {
+                    btActive -> CyanPrimary
+                    btConnected -> EmeraldSuccess
+                    else -> AmberWarning
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Use Bluetooth mic when connected",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = state.useBluetoothMic,
+                enabled = snap.status == RecorderStatus.IDLE,
+                onCheckedChange = onToggleBluetooth
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !state.audioInput.hasBluetoothPermission) {
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onRequestBluetoothPerm,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Allow Bluetooth Mic Detection")
+            }
         }
 
         if (state.reRecordTarget != null && snap.status != RecorderStatus.IDLE) {

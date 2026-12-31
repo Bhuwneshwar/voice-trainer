@@ -10,20 +10,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         RecordingEntity::class,
-        UploadRecordEntity::class,
         TrainingRunEntity::class,
         ModelEntity::class,
-        RemoteJobEntity::class
+        RemoteJobEntity::class,
+        AutoRawRecordingEntity::class,
+        AutoClipEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = false
 )
 abstract class VoiceTrainerDatabase : RoomDatabase() {
     abstract fun recordingDao(): RecordingDao
-    abstract fun uploadRecordDao(): UploadRecordDao
     abstract fun trainingRunDao(): TrainingRunDao
     abstract fun modelDao(): ModelDao
     abstract fun remoteJobDao(): RemoteJobDao
+    abstract fun autoRawRecordingDao(): AutoRawRecordingDao
+    abstract fun autoClipDao(): AutoClipDao
 
     companion object {
         @Volatile
@@ -131,6 +133,55 @@ abstract class VoiceTrainerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS auto_raw_recordings (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        fileName TEXT NOT NULL,
+                        filePath TEXT NOT NULL,
+                        sampleCount INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        speechProgress INTEGER NOT NULL,
+                        noiseProgress INTEGER NOT NULL,
+                        errorMessage TEXT,
+                        startedAtMs INTEGER NOT NULL,
+                        endedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS auto_clips (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        rawId TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        filePath TEXT NOT NULL,
+                        bucket TEXT NOT NULL,
+                        detectedStartSample INTEGER NOT NULL,
+                        detectedEndSample INTEGER NOT NULL,
+                        expandedStartSample INTEGER NOT NULL,
+                        expandedEndSample INTEGER NOT NULL,
+                        durationMs INTEGER NOT NULL,
+                        confidence REAL NOT NULL,
+                        wakeWordScore REAL,
+                        yamnetTopLabel TEXT NOT NULL,
+                        saveReason TEXT NOT NULL,
+                        importedRecordingId TEXT,
+                        createdAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS upload_records")
+            }
+        }
+
         fun getInstance(context: Context): VoiceTrainerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -138,7 +189,14 @@ abstract class VoiceTrainerDatabase : RoomDatabase() {
                     VoiceTrainerDatabase::class.java,
                     "voice_trainer.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

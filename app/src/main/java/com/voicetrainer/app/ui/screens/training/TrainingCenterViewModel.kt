@@ -10,25 +10,21 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.voicetrainer.app.VoiceTrainerApp
 import com.voicetrainer.app.audio.AudioConfig
 import com.voicetrainer.app.colab.ColabAuthSession
-import com.voicetrainer.app.colab.ColabOAuthHelper
 import com.voicetrainer.app.colab.ColabRuntime
 import com.voicetrainer.app.colab.ColabRuntimeSpec
 import com.voicetrainer.app.colab.ColabRuntimeSpecKey
 import com.voicetrainer.app.colab.ColabSubscriptionTier
 import com.voicetrainer.app.colab.RemoteTrainingWorker
 import com.voicetrainer.app.colab.TrainingPreset
-import com.voicetrainer.app.data.AppPreferences
 import com.voicetrainer.app.data.RecordingEntity
 import com.voicetrainer.app.data.RemoteJobEntity
 import com.voicetrainer.app.data.TrainingRunEntity
 import com.voicetrainer.app.dataset.DatasetStatistics
 import com.voicetrainer.app.dataset.DatasetStatsCalculator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,13 +36,8 @@ import java.util.UUID
 data class TrainingCenterUiState(
     val wakePhrase: String = AudioConfig.DEFAULT_WAKE_PHRASE,
     val stats: DatasetStatistics = DatasetStatistics(),
-    val lastDriveSyncSummary: String? = null,
-    val wakeWordColabUrl: String = AppPreferences.DEFAULT_COLAB_URL,
-    val voiceVerifyColabUrl: String = AppPreferences.DEFAULT_COLAB_URL,
     val trainingRuns: List<TrainingRunEntity> = emptyList(),
-    // Headless Colab API state
     val authSession: ColabAuthSession = ColabAuthSession(),
-    val savedClientId: String = "",
     val savedBackendUrl: String = "",
     val subscriptionTier: ColabSubscriptionTier? = null,
     val runtimeSpecs: List<ColabRuntimeSpec> = emptyList(),
@@ -92,43 +83,23 @@ class TrainingCenterViewModel(application: Application) : AndroidViewModel(appli
         viewModelScope.launch {
             combine(
                 preferences.wakePhrase,
-                preferences.lastDriveSyncSummary,
-                preferences.colabWakeWordUrl,
-                preferences.colabVoiceVerifyUrl,
                 datasetRepository.observeAllRecordings(),
                 trainingRepository.observeTrainingRuns(),
                 colabAuthManager.session,
-                preferences.colabOAuthClientId,
-                preferences.colabPreferredSpecKey,
-                preferences.colabAutoDeleteRuntime,
-                orchestrator.observeLatestJob()
-            ) { values ->
-                val phrase = values[0] as String
-                val syncSummary = values[1] as String?
-                val wwUrl = values[2] as String
-                val vvUrl = values[3] as String
-                @Suppress("UNCHECKED_CAST")
-                val recordings = values[4] as List<RecordingEntity>
-                @Suppress("UNCHECKED_CAST")
-                val runs = values[5] as List<TrainingRunEntity>
-                val auth = values[6] as ColabAuthSession
-                val clientId = values[7] as String
-                val prefSpec = values[8] as String
-                val autoDelete = values[9] as Boolean
-                val latestJob = values[10] as RemoteJobEntity?
-
+                combine(
+                    preferences.colabPreferredSpecKey,
+                    preferences.colabAutoDeleteRuntime,
+                    orchestrator.observeLatestJob()
+                ) { spec, autoDel, latestJob -> Triple(spec, autoDel, latestJob) }
+            ) { phrase, recordings, runs, auth, (prefSpec, autoDelete, latestJob) ->
                 val parsedSpec = ColabRuntimeSpecKey.fromStorageKey(prefSpec)
                     ?: _uiState.value.selectedSpecKey
 
                 _uiState.value.copy(
                     wakePhrase = phrase,
                     stats = DatasetStatsCalculator.compute(recordings),
-                    lastDriveSyncSummary = syncSummary,
-                    wakeWordColabUrl = wwUrl,
-                    voiceVerifyColabUrl = vvUrl,
                     trainingRuns = runs,
                     authSession = auth,
-                    savedClientId = clientId,
                     selectedSpecKey = parsedSpec,
                     autoDeleteRuntime = autoDelete,
                     latestJob = latestJob
@@ -166,65 +137,6 @@ class TrainingCenterViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun importClientSecretJson(
-        uri: Uri,
-        onImported: (clientId: String, clientSecret: String) -> Unit
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                val rawJson = withContext(Dispatchers.IO) {
-                    app.contentResolver.openInputStream(uri)?.use { input ->
-                        input.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: throw IllegalStateException("Could not open selected JSON file.")
-                }
-                ColabOAuthHelper.parseClientSecretJson(rawJson)
-            }.onSuccess { (clientId, clientSecret) ->
-                preferences.setColabOAuthClientId(clientId)
-                onImported(clientId, clientSecret)
-                _uiState.update {
-                    it.copy(
-                        statusMessage = if (clientSecret.isNotBlank()) {
-                            "Imported Client ID & Secret from JSON."
-                        } else {
-                            "Imported Client ID (no client_secret found in JSON)."
-                        },
-                        errorMessage = null
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(errorMessage = err.message ?: "Invalid client_secret.json file")
-                }
-            }
-        }
-    }
-
-    fun signInWithGooglePkce(clientId: String, clientSecret: String) {
-        preferences.setColabOAuthClientId(clientId)
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAuthBusy = true, statusMessage = null, errorMessage = null) }
-            colabAuthManager.signInWithPkceBrowser(clientId, clientSecret)
-                .onSuccess { sess ->
-                    _uiState.update {
-                        it.copy(
-                            isAuthBusy = false,
-                            statusMessage = "Signed in${sess.accountEmail.takeIf(String::isNotBlank)?.let { e -> " as $e" } ?: ""}."
-                        )
-                    }
-                    checkColabApiAccess()
-                }
-                .onFailure { err ->
-                    if (err is CancellationException) return@onFailure
-                    _uiState.update {
-                        it.copy(
-                            isAuthBusy = false,
-                            errorMessage = err.message ?: "Google OAuth sign-in failed"
-                        )
-                    }
-                }
-        }
-    }
-
     fun cancelPendingSignIn() {
         colabAuthManager.cancelPendingSignIn()
         _uiState.update { it.copy(isAuthBusy = false, statusMessage = "Sign-in cancelled.") }
@@ -249,24 +161,6 @@ class TrainingCenterViewModel(application: Application) : AndroidViewModel(appli
                             isAuthBusy = false,
                             errorMessage = err.message ?: "Could not complete OAuth from callback URL"
                         )
-                    }
-                }
-        }
-    }
-
-    fun saveManualToken(rawToken: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAuthBusy = true, statusMessage = null, errorMessage = null) }
-            colabAuthManager.saveManualAccessToken(rawToken)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(isAuthBusy = false, statusMessage = "Access token saved securely in Keystore.")
-                    }
-                    checkColabApiAccess()
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(isAuthBusy = false, errorMessage = err.message ?: "Invalid token")
                     }
                 }
         }
@@ -353,7 +247,7 @@ class TrainingCenterViewModel(application: Application) : AndroidViewModel(appli
         val state = _uiState.value
         if (!state.authSession.isSignedIn) {
             _uiState.update {
-                it.copy(errorMessage = "Sign in or paste an OAuth access token in Colab API Setup first.")
+                it.copy(errorMessage = "Sign in with Google in Colab API Connection first.")
             }
             return
         }
@@ -414,33 +308,6 @@ class TrainingCenterViewModel(application: Application) : AndroidViewModel(appli
                         it.copy(errorMessage = err.message ?: "Failed to release runtime")
                     }
                 }
-        }
-    }
-
-    fun saveWakeWordColabUrl(url: String) {
-        preferences.setColabWakeWordUrl(url)
-        _uiState.update { it.copy(statusMessage = "Saved Wake-Word Colab URL.", errorMessage = null) }
-    }
-
-    fun saveVoiceVerifyColabUrl(url: String) {
-        preferences.setColabVoiceVerifyUrl(url)
-        _uiState.update { it.copy(statusMessage = "Saved Voice Verification Colab URL.", errorMessage = null) }
-    }
-
-    fun exportNotebookToDownloads(assetFileName: String) {
-        viewModelScope.launch {
-            trainingRepository.exportNotebookToDownloads(assetFileName).onSuccess { path ->
-                _uiState.update {
-                    it.copy(
-                        statusMessage = "Exported $assetFileName to $path",
-                        errorMessage = null
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(errorMessage = err.message ?: "Failed to export notebook")
-                }
-            }
         }
     }
 

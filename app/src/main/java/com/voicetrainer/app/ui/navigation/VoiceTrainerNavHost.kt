@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Hub
@@ -69,10 +68,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.voicetrainer.app.ui.screens.autocollect.AutoCollectorScreen
 import com.voicetrainer.app.ui.screens.dashboard.DashboardScreen
 import com.voicetrainer.app.ui.screens.dataset.DatasetManagerScreen
 import com.voicetrainer.app.ui.screens.details.RecordingDetailsScreen
-import com.voicetrainer.app.ui.screens.drive.GoogleDriveScreen
 import com.voicetrainer.app.ui.screens.models.ModelManagerScreen
 import com.voicetrainer.app.ui.screens.settings.SettingsScreen
 import com.voicetrainer.app.ui.screens.studio.RecordingStudioScreen
@@ -122,10 +121,10 @@ fun VoiceTrainerRoot(
         currentRoute == Screen.RecordingStudio.route -> Screen.RecordingStudio.title
         currentRoute == Screen.DatasetManager.route -> Screen.DatasetManager.title
         currentRoute.startsWith("details/") -> Screen.RecordingDetails.title
-        currentRoute == Screen.GoogleDrive.route -> Screen.GoogleDrive.title
         currentRoute == Screen.TrainingCenter.route -> Screen.TrainingCenter.title
         currentRoute == Screen.ModelManager.route -> Screen.ModelManager.title
         currentRoute == Screen.ModelTester.route -> Screen.ModelTester.title
+        currentRoute == Screen.AutoCollector.route -> Screen.AutoCollector.title
         currentRoute == Screen.Settings.route -> Screen.Settings.title
         else -> "Voice Trainer"
     }
@@ -242,15 +241,6 @@ fun VoiceTrainerRoot(
                         }
                     },
                     actions = {
-                        if (currentRoute != Screen.GoogleDrive.route) {
-                            IconButton(onClick = { navController.navigate(Screen.GoogleDrive.route) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudUpload,
-                                    contentDescription = "Google Drive",
-                                    tint = CyanPrimary
-                                )
-                            }
-                        }
                         if (currentRoute != Screen.Settings.route) {
                             IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
                                 Icon(
@@ -322,7 +312,7 @@ fun VoiceTrainerRoot(
                     DashboardScreen(
                         onQuickRecord = { navigateTopLevel(Screen.RecordingStudio.route) },
                         onOpenDataset = { navigateTopLevel(Screen.DatasetManager.route) },
-                        onOpenDrive = { navController.navigate(Screen.GoogleDrive.route) },
+                        onOpenAutoCollector = { navController.navigate(Screen.AutoCollector.route) },
                         onOpenTraining = { navigateTopLevel(Screen.TrainingCenter.route) },
                         onOpenModels = { navigateTopLevel(Screen.ModelManager.route) },
                         onOpenSettings = { navController.navigate(Screen.Settings.route) }
@@ -334,6 +324,7 @@ fun VoiceTrainerRoot(
                 composable(Screen.DatasetManager.route) {
                     DatasetManagerScreen(
                         onOpenStudio = { navigateTopLevel(Screen.RecordingStudio.route) },
+                        onOpenAutoCollector = { navController.navigate(Screen.AutoCollector.route) },
                         onOpenDetails = { recordingId ->
                             navController.navigate(Screen.RecordingDetails.createRoute(recordingId))
                         }
@@ -355,9 +346,6 @@ fun VoiceTrainerRoot(
                         onDeleted = { navController.popBackStack() }
                     )
                 }
-                composable(Screen.GoogleDrive.route) {
-                    GoogleDriveScreen()
-                }
                 composable(Screen.TrainingCenter.route) {
                     TrainingCenterScreen()
                 }
@@ -368,6 +356,9 @@ fun VoiceTrainerRoot(
                 }
                 composable(Screen.ModelTester.route) {
                     ModelTesterScreen()
+                }
+                composable(Screen.AutoCollector.route) {
+                    AutoCollectorScreen()
                 }
                 composable(Screen.Settings.route) {
                     SettingsScreen()

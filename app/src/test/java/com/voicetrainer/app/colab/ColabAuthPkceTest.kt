@@ -53,29 +53,13 @@ class ColabAuthPkceTest {
             redirectUri = "http://127.0.0.1:36091/callback",
             verifier = "verifier",
             state = "abcdef123456",
-            clientId = "cid",
-            clientSecret = ""
+            clientId = "cid"
         )
         assertEquals("abcdef", pending.flowId)
     }
 
     @Test
-    fun parsesInstalledAndWebClientSecretJson() {
-        val installedJson = """
-            {"installed":{"client_id":"123.apps.googleusercontent.com","client_secret":"GOCSPX-demo"}}
-        """.trimIndent()
-        val (cid1, sec1) = ColabOAuthHelper.parseClientSecretJson(installedJson)
-        assertEquals("123.apps.googleusercontent.com", cid1)
-        assertEquals("GOCSPX-demo", sec1)
-
-        val webJson = """
-            {"web":{"client_id":"456.apps.googleusercontent.com","client_secret":"GOCSPX-web"}}
-        """.trimIndent()
-        val (cid2, sec2) = ColabOAuthHelper.parseClientSecretJson(webJson)
-        assertEquals("456.apps.googleusercontent.com", cid2)
-        assertEquals("GOCSPX-web", sec2)
-
-        assertTrue(runCatching { ColabOAuthHelper.parseClientSecretJson("{}") }.isFailure)
+    fun normalizesBackendBrokerUrl() {
         assertEquals("https://demo.netlify.app", ColabOAuthHelper.normalizeBackendUrl(" https://demo.netlify.app/ "))
         assertTrue(runCatching { ColabOAuthHelper.normalizeBackendUrl("http://insecure.example") }.isFailure)
     }

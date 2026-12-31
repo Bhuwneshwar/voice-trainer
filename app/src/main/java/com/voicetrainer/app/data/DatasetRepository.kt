@@ -22,7 +22,6 @@ import java.util.UUID
 class DatasetRepository(
     private val context: Context,
     private val dao: RecordingDao,
-    private val uploadRecordDao: UploadRecordDao,
     private val store: LocalRecordingStore,
     private val preferences: AppPreferences
 ) {
@@ -219,7 +218,6 @@ class DatasetRepository(
         val fileDeleted = !file.exists() || file.delete()
         if (fileDeleted) {
             dao.deleteById(id)
-            uploadRecordDao.deleteForRecording(id)
         }
         fileDeleted
     }

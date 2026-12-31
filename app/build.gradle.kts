@@ -51,6 +51,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    androidResources {
+        noCompress += listOf("tflite", "onnx")
+    }
 }
 
 dependencies {
@@ -77,8 +81,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // ONNX Runtime for Android model validation & inference
+    // ONNX Runtime for Android model validation & inference + TFLite for YAMNet auto-collector
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

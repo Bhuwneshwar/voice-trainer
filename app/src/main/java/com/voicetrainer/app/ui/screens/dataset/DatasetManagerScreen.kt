@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -70,6 +71,7 @@ import java.util.Locale
 @Composable
 fun DatasetManagerScreen(
     onOpenStudio: () -> Unit,
+    onOpenAutoCollector: () -> Unit,
     onOpenDetails: (String) -> Unit,
     viewModel: DatasetManagerViewModel = viewModel()
 ) {
@@ -152,6 +154,16 @@ fun DatasetManagerScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onOpenAutoCollector,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoMode, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Auto Negative Collector", maxLines = 1, softWrap = false)
+                }
             }
         }
 

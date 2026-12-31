@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 fun DashboardScreen(
     onQuickRecord: () -> Unit,
     onOpenDataset: () -> Unit,
-    onOpenDrive: () -> Unit,
+    onOpenAutoCollector: () -> Unit,
     onOpenTraining: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenSettings: () -> Unit
@@ -248,7 +248,7 @@ fun DashboardScreen(
         item {
             SectionHeader(
                 title = "Workspace Modules",
-                subtitle = "Manage datasets, Google Drive sync, Colab training, and ONNX models"
+                subtitle = "Manage datasets, Colab training, and ONNX models"
             )
         }
 
@@ -264,11 +264,11 @@ fun DashboardScreen(
 
         item {
             ActionNavRow(
-                title = "Google Drive Sync",
-                subtitle = "Select Drive folder via Android SAF and upload datasets safely",
-                icon = Icons.Rounded.CloudUpload,
-                accentColor = CyanPrimary,
-                onClick = onOpenDrive
+                title = "Auto Negative Collector",
+                subtitle = "Background ambient capture with Silero VAD + YAMNet review",
+                icon = Icons.Rounded.AutoMode,
+                accentColor = PurpleAccent,
+                onClick = onOpenAutoCollector
             )
         }
 

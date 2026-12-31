@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -44,7 +43,6 @@ data class PendingPkceState(
     val verifier: String,
     val state: String,
     val clientId: String,
-    val clientSecret: String,
     val backendUrl: String = "",
     val createdAtMs: Long = System.currentTimeMillis()
 ) {
@@ -57,8 +55,6 @@ data class PendingPkceState(
  */
 object ColabOAuthHelper {
     const val GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
-    const val GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
-    const val GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo"
     const val RETURN_SCHEME = "voicetrainer"
     const val RETURN_HOST = "oauth-return"
 
@@ -129,20 +125,6 @@ object ColabOAuthHelper {
         return pathOnly == "/callback"
     }
 
-    /**
-     * Parses a Google Cloud OAuth `client_secret_*.json` file (`installed` or `web` wrapper).
-     */
-    fun parseClientSecretJson(rawJson: String): Pair<String, String> {
-        val root = MiniJson.parseObject(rawJson)
-        val inner = root.obj("installed") ?: root.obj("web") ?: root
-        val clientId = inner.str("client_id")?.trim().orEmpty()
-        val clientSecret = inner.str("client_secret")?.trim().orEmpty()
-        require(clientId.isNotBlank()) {
-            "client_id missing in JSON. Select the Google Cloud OAuth client_secret_*.json file."
-        }
-        return clientId to clientSecret
-    }
-
     fun normalizeBackendUrl(rawUrl: String): String {
         val cleaned = rawUrl.trim().trimEnd('/')
         require(cleaned.startsWith("https://")) {
@@ -168,10 +150,10 @@ object ColabOAuthHelper {
 }
 
 /**
- * Manages user-initiated Google OAuth 2.0 PKCE authentication (non-blocking loopback server
- * with identity-scoped flow cancellation, encrypted PKCE state persistence across process death,
- * header draining, auto-return deep link, and manual callback-URL completion fallback)
- * plus manual access token support.
+ * Manages user-initiated Google OAuth 2.0 PKCE authentication via the configured HTTPS
+ * backend broker (Netlify Functions holds `GOOGLE_CLIENT_SECRET`), using a non-blocking
+ * loopback server with encrypted PKCE state persistence, auto-return deep link, and
+ * manual callback-URL completion fallback.
  */
 class ColabAuthManager(
     private val context: Context,
@@ -215,33 +197,14 @@ class ColabAuthManager(
         if (current.isAccessTokenValid()) {
             return Result.success(current.accessToken)
         }
-        val canRefreshDirect = current.refreshToken.isNotBlank() && current.clientId.isNotBlank()
         val canRefreshBroker = current.refreshToken.isNotBlank() && current.backendUrl.isNotBlank()
-        if (!canRefreshDirect && !canRefreshBroker) {
+        if (!canRefreshBroker) {
             return Result.failure(
-                IllegalStateException("Colab OAuth session missing or expired. Sign in or paste a fresh access token.")
+                IllegalStateException("Colab OAuth session missing or expired. Sign in with Google again.")
             )
         }
         return refreshAccessToken(current)
     }
-
-    suspend fun saveManualAccessToken(rawToken: String): Result<ColabAuthSession> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val token = rawToken.trim().removePrefix("Bearer ").trim()
-                require(token.isNotBlank()) { "Access token cannot be empty" }
-                val email = fetchUserEmail(token).orEmpty()
-                val updated = ColabAuthSession(
-                    accessToken = token,
-                    refreshToken = "",
-                    expiresAtMs = System.currentTimeMillis() + 50 * 60_000L,
-                    accountEmail = email,
-                    isManualToken = true
-                )
-                tokenStore.save(updated)
-                updated
-            }
-        }
 
     /**
      * Completes a pending PKCE login when the user pastes the browser's redirect URL
@@ -289,7 +252,6 @@ class ColabAuthManager(
             val (clientId, scopes) = configRes.getOrElse { return@withContext Result.failure(it) }
             signInWithPkceBrowser(
                 clientId = clientId,
-                clientSecret = "",
                 backendUrl = cleanBase,
                 scopes = scopes
             )
@@ -299,10 +261,9 @@ class ColabAuthManager(
      * Launches the system browser with PKCE OAuth 2.0 and listens on a short-lived
      * `127.0.0.1` loopback port for Google's redirect callback.
      */
-    suspend fun signInWithPkceBrowser(
+    private suspend fun signInWithPkceBrowser(
         clientId: String,
-        clientSecret: String = "",
-        backendUrl: String = "",
+        backendUrl: String,
         scopes: List<String> = ColabOAuthHelper.COLAB_SCOPES
     ): Result<ColabAuthSession> = withContext(authScope.coroutineContext) {
         var myServer: ServerSocket? = null
@@ -332,7 +293,6 @@ class ColabAuthManager(
                 verifier = verifier,
                 state = state,
                 clientId = cleanClientId,
-                clientSecret = clientSecret.trim(),
                 backendUrl = backendUrl.trim().trimEnd('/')
             )
             myPending = pending
@@ -527,7 +487,7 @@ class ColabAuthManager(
         pending: PendingPkceState
     ): ColabAuthSession = completeMutex.withLock {
         val currentSession = tokenStore.current()
-        if (pendingPkce == null && currentSession.isAccessTokenValid() && !currentSession.isManualToken) {
+        if (pendingPkce == null && currentSession.isAccessTokenValid()) {
             return currentSession
         }
 
@@ -553,7 +513,6 @@ class ColabAuthManager(
             redirectUri = pending.redirectUri,
             verifier = pending.verifier,
             clientId = pending.clientId,
-            clientSecret = pending.clientSecret,
             backendUrl = pending.backendUrl,
             flowId = pending.flowId
         )
@@ -649,7 +608,6 @@ class ColabAuthManager(
         redirectUri: String,
         verifier: String,
         clientId: String,
-        clientSecret: String,
         backendUrl: String,
         flowId: String
     ): ColabAuthSession {
@@ -657,23 +615,13 @@ class ColabAuthManager(
         var lastError: Exception? = null
         for (attempt in 0..backoffMs.size) {
             try {
-                return if (backendUrl.isNotBlank()) {
-                    exchangeAuthorizationCodeViaBackend(
-                        backendUrl = backendUrl,
-                        code = code,
-                        redirectUri = redirectUri,
-                        verifier = verifier,
-                        clientId = clientId
-                    )
-                } else {
-                    exchangeAuthorizationCode(
-                        code = code,
-                        redirectUri = redirectUri,
-                        verifier = verifier,
-                        clientId = clientId,
-                        clientSecret = clientSecret
-                    )
-                }
+                return exchangeAuthorizationCodeViaBackend(
+                    backendUrl = backendUrl,
+                    code = code,
+                    redirectUri = redirectUri,
+                    verifier = verifier,
+                    clientId = clientId
+                )
             } catch (e: Exception) {
                 val isRetryableNetwork = e is UnknownHostException || e is ConnectException
                 if (!isRetryableNetwork) throw e
@@ -688,9 +636,8 @@ class ColabAuthManager(
                 }
             }
         }
-        val targetHost = if (backendUrl.isNotBlank()) backendUrl else "oauth2.googleapis.com"
         throw IllegalStateException(
-            "Unable to reach $targetHost (${lastError?.javaClass?.simpleName}: ${lastError?.message}). " +
+            "Unable to reach $backendUrl (${lastError?.javaClass?.simpleName}: ${lastError?.message}). " +
                 "Check Voice Trainer → App Info → Data usage (Wi-Fi / Mobile data / Background data), " +
                 "VPN/Private DNS, and Battery saver = No restrictions, then try again."
         )
@@ -730,107 +677,27 @@ class ColabAuthManager(
                 refreshToken = refresh,
                 expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
                 clientId = clientId,
-                clientSecret = "",
                 backendUrl = backendUrl,
-                accountEmail = email,
-                isManualToken = false
-            )
-        }
-    }
-
-    internal fun exchangeAuthorizationCode(
-        code: String,
-        redirectUri: String,
-        verifier: String,
-        clientId: String,
-        clientSecret: String
-    ): ColabAuthSession {
-        val formBuilder = FormBody.Builder()
-            .add("grant_type", "authorization_code")
-            .add("code", code)
-            .add("redirect_uri", redirectUri)
-            .add("client_id", clientId)
-            .add("code_verifier", verifier)
-        if (clientSecret.isNotBlank()) {
-            formBuilder.add("client_secret", clientSecret)
-        }
-
-        val req = Request.Builder()
-            .url(ColabOAuthHelper.GOOGLE_TOKEN_ENDPOINT)
-            .post(formBuilder.build())
-            .build()
-
-        httpClient.newCall(req).execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("Token exchange failed (${resp.code}): ${ColabJsonCodec.extractGoogleErrorMessage(body)}")
-            }
-            val obj = MiniJson.parseObject(body)
-            val access = obj.str("access_token").orEmpty()
-            val refresh = obj.str("refresh_token").orEmpty()
-            val expiresIn = obj.numLong("expires_in") ?: 3600L
-            require(access.isNotBlank()) { "Token endpoint returned empty access_token" }
-            val email = fetchUserEmail(access).orEmpty()
-            return ColabAuthSession(
-                accessToken = access,
-                refreshToken = refresh,
-                expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
-                clientId = clientId,
-                clientSecret = clientSecret,
-                accountEmail = email,
-                isManualToken = false
+                accountEmail = email
             )
         }
     }
 
     internal fun refreshAccessToken(current: ColabAuthSession): Result<String> = runCatching {
-        if (current.backendUrl.isNotBlank()) {
-            val payload = MiniJson.stringify(mapOf("refresh_token" to current.refreshToken))
-            val req = Request.Builder()
-                .url("${current.backendUrl.trimEnd('/')}/oauth/refresh")
-                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    throw IllegalStateException("Server OAuth refresh failed (${resp.code}): ${ColabJsonCodec.extractGoogleErrorMessage(body)}")
-                }
-                val obj = MiniJson.parseObject(body)
-                val access = obj.str("access_token").orEmpty()
-                val expiresIn = obj.numLong("expires_in") ?: 3600L
-                require(access.isNotBlank()) { "Server refresh returned empty access_token" }
-                tokenStore.save(
-                    current.copy(
-                        accessToken = access,
-                        expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L
-                    )
-                )
-                return@runCatching access
-            }
-        }
-
-        val formBuilder = FormBody.Builder()
-            .add("grant_type", "refresh_token")
-            .add("refresh_token", current.refreshToken)
-            .add("client_id", current.clientId)
-        if (current.clientSecret.isNotBlank()) {
-            formBuilder.add("client_secret", current.clientSecret)
-        }
-
+        val payload = MiniJson.stringify(mapOf("refresh_token" to current.refreshToken))
         val req = Request.Builder()
-            .url(ColabOAuthHelper.GOOGLE_TOKEN_ENDPOINT)
-            .post(formBuilder.build())
+            .url("${current.backendUrl.trimEnd('/')}/oauth/refresh")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-
         httpClient.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw IllegalStateException("OAuth refresh failed (${resp.code}): ${ColabJsonCodec.extractGoogleErrorMessage(body)}")
+                throw IllegalStateException("Server OAuth refresh failed (${resp.code}): ${ColabJsonCodec.extractGoogleErrorMessage(body)}")
             }
             val obj = MiniJson.parseObject(body)
             val access = obj.str("access_token").orEmpty()
             val expiresIn = obj.numLong("expires_in") ?: 3600L
-            require(access.isNotBlank()) { "Refresh returned empty access_token" }
+            require(access.isNotBlank()) { "Server refresh returned empty access_token" }
             tokenStore.save(
                 current.copy(
                     accessToken = access,
@@ -839,20 +706,5 @@ class ColabAuthManager(
             )
             access
         }
-    }
-
-    private fun fetchUserEmail(accessToken: String): String? {
-        return runCatching {
-            val req = Request.Builder()
-                .url(ColabOAuthHelper.GOOGLE_USERINFO_ENDPOINT)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val body = resp.body?.string().orEmpty()
-                MiniJson.parseObject(body).str("email")
-            }
-        }.getOrNull()
     }
 }

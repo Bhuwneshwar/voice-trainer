@@ -1,9 +1,7 @@
 package com.voicetrainer.app.ui.screens.training
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,15 +23,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
@@ -56,10 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -68,7 +59,6 @@ import com.voicetrainer.app.colab.ColabRuntimeSpecKey
 import com.voicetrainer.app.colab.TrainingPreset
 import com.voicetrainer.app.data.RemoteJobEntity
 import com.voicetrainer.app.data.TrainingRunEntity
-import com.voicetrainer.app.training.TrainingRepository
 import com.voicetrainer.app.ui.components.SectionHeader
 import com.voicetrainer.app.ui.components.StatusBadge
 import com.voicetrainer.app.ui.components.VoiceCard
@@ -91,30 +81,9 @@ fun TrainingCenterScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    var authTab by remember(state.savedBackendUrl) {
-        mutableStateOf(if (state.savedBackendUrl.isNotBlank()) 0 else 1)
-    }
     var backendUrlInput by remember(state.savedBackendUrl) { mutableStateOf(state.savedBackendUrl) }
-    var clientIdInput by remember(state.savedClientId) { mutableStateOf(state.savedClientId) }
-    var clientSecretInput by remember { mutableStateOf("") }
     var callbackUrlInput by remember { mutableStateOf("") }
-    var manualTokenInput by remember { mutableStateOf("") }
     var versionInput by remember(state.modelVersion) { mutableStateOf(state.modelVersion) }
-    var showManualFallback by remember { mutableStateOf(false) }
-
-    var wwUrlInput by remember(state.wakeWordColabUrl) { mutableStateOf(state.wakeWordColabUrl) }
-    var vvUrlInput by remember(state.voiceVerifyColabUrl) { mutableStateOf(state.voiceVerifyColabUrl) }
-
-    val clientSecretPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.importClientSecretJson(uri) { cid, secret ->
-                clientIdInput = cid
-                clientSecretInput = secret
-            }
-        }
-    }
 
     val reportPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -142,17 +111,6 @@ fun TrainingCenterScreen(
             }
         }
         viewModel.startRemoteTraining()
-    }
-
-    fun openUrlInBrowser(url: String) {
-        val safeUrl = if (url.startsWith("http://") || url.startsWith("https://")) {
-            url
-        } else {
-            "https://$url"
-        }
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
-        }
     }
 
     val isMinimumReady = state.stats.positiveCount >= 5 && state.stats.negativeCount >= 5
@@ -212,7 +170,7 @@ fun TrainingCenterScreen(
             }
         }
 
-        // --- 1. Colab Public API Auth & Connection Card ---
+        // --- 1. Colab API Connection Card (Netlify OAuth Broker) ---
         item {
             VoiceCard(borderColor = CyanPrimary.copy(alpha = 0.5f)) {
                 Row(
@@ -238,13 +196,7 @@ fun TrainingCenterScreen(
                             if (state.authSession.accountEmail.isNotBlank()) {
                                 append("Account: ${state.authSession.accountEmail}\n")
                             }
-                            append(
-                                if (state.authSession.isManualToken) {
-                                    "Mode: Manual OAuth Token (encrypted via Keystore)"
-                                } else {
-                                    "Mode: OAuth 2.0 PKCE (auto-refresh enabled)"
-                                }
-                            )
+                            append("Mode: OAuth 2.0 PKCE via Server (auto-refresh enabled)")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
@@ -306,219 +258,72 @@ fun TrainingCenterScreen(
                     }
                 } else {
                     Text(
-                        text = "Sign in via your Netlify OAuth Broker server (zero Client ID/Secret needed by users), import your own client_secret.json, or paste a token.",
+                        text = "Sign in with Google via the Netlify OAuth Broker server. Client ID and Client Secret stay safely on the server.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = backendUrlInput,
+                        onValueChange = { backendUrlInput = it },
+                        singleLine = true,
+                        label = { Text("Netlify OAuth Broker URL (https://...)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = authTab == 0,
-                            onClick = { authTab = 0 },
-                            label = { Text("Server", maxLines = 1, softWrap = false) }
-                        )
-                        FilterChip(
-                            selected = authTab == 1,
-                            onClick = { authTab = 1 },
-                            label = { Text("Own OAuth", maxLines = 1, softWrap = false) }
-                        )
-                        FilterChip(
-                            selected = authTab == 2,
-                            onClick = { authTab = 2 },
-                            label = { Text("Paste Token", maxLines = 1, softWrap = false) }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    when (authTab) {
-                        0 -> {
-                            OutlinedTextField(
-                                value = backendUrlInput,
-                                onValueChange = { backendUrlInput = it },
-                                singleLine = true,
-                                label = { Text("Netlify OAuth Broker URL (https://...)") },
-                                modifier = Modifier.fillMaxWidth()
+                        Button(
+                            onClick = { viewModel.signInViaBackendBroker(backendUrlInput) },
+                            enabled = !state.isAuthBusy && backendUrlInput.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CyanPrimary,
+                                contentColor = NavyDeep
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Client ID and Client Secret stay safely on your Netlify server — users only sign in with Google.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = { viewModel.signInViaBackendBroker(backendUrlInput) },
-                                    enabled = !state.isAuthBusy && backendUrlInput.isNotBlank(),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = CyanPrimary,
-                                        contentColor = NavyDeep
-                                    )
-                                ) {
-                                    Icon(Icons.Rounded.CloudDone, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (state.isAuthBusy) "Waiting..." else "Sign in with Google", maxLines = 1, softWrap = false)
-                                }
-                                if (state.isAuthBusy) {
-                                    OutlinedButton(
-                                        onClick = { viewModel.cancelPendingSignIn() },
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("Cancel", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                            if (state.hasPendingPkce || state.isAuthBusy) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "If browser stays stuck on http://127.0.0.1:.../callback?code=..., copy that URL and paste below:",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = AmberWarning
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(
-                                    value = callbackUrlInput,
-                                    onValueChange = { callbackUrlInput = it },
-                                    singleLine = true,
-                                    label = { Text("Paste Redirect Callback URL") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.completeSignInFromCallbackUrl(callbackUrlInput)
-                                        callbackUrlInput = ""
-                                    },
-                                    enabled = callbackUrlInput.isNotBlank(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Complete Sign-In from URL", maxLines = 1, softWrap = false)
-                                }
-                            }
+                        ) {
+                            Icon(Icons.Rounded.CloudDone, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (state.isAuthBusy) "Waiting..." else "Sign in with Google", maxLines = 1, softWrap = false)
                         }
-
-                        1 -> {
+                        if (state.isAuthBusy) {
                             OutlinedButton(
-                                onClick = { clientSecretPickerLauncher.launch(arrayOf("application/json", "*/*")) },
-                                enabled = !state.isAuthBusy,
-                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.cancelPendingSignIn() },
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Rounded.UploadFile, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Import client_secret.json", maxLines = 1, softWrap = false)
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = clientIdInput,
-                                onValueChange = { clientIdInput = it },
-                                singleLine = true,
-                                label = { Text("GCP OAuth Client ID (Desktop/Loopback)") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = clientSecretInput,
-                                onValueChange = { clientSecretInput = it },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                label = { Text("Client Secret (required for Desktop clients)") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = { viewModel.signInWithGooglePkce(clientIdInput, clientSecretInput) },
-                                    enabled = !state.isAuthBusy,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = CyanPrimary,
-                                        contentColor = NavyDeep
-                                    )
-                                ) {
-                                    Icon(Icons.Rounded.CloudDone, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (state.isAuthBusy) "Waiting..." else "Sign in with Google", maxLines = 1, softWrap = false)
-                                }
-                                if (state.isAuthBusy) {
-                                    OutlinedButton(
-                                        onClick = { viewModel.cancelPendingSignIn() },
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("Cancel", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                            if (state.hasPendingPkce || state.isAuthBusy) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "If browser stays stuck on http://127.0.0.1:.../callback?code=..., copy that URL and paste below:",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = AmberWarning
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(
-                                    value = callbackUrlInput,
-                                    onValueChange = { callbackUrlInput = it },
-                                    singleLine = true,
-                                    label = { Text("Paste Redirect Callback URL") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.completeSignInFromCallbackUrl(callbackUrlInput)
-                                        callbackUrlInput = ""
-                                    },
-                                    enabled = callbackUrlInput.isNotBlank(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Complete Sign-In from URL", maxLines = 1, softWrap = false)
-                                }
+                                Text("Cancel", maxLines = 1, softWrap = false)
                             }
                         }
-
-                        else -> {
-                            OutlinedTextField(
-                                value = manualTokenInput,
-                                onValueChange = { manualTokenInput = it },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                label = { Text("OAuth 2.0 Access Token (colab scope)") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = {
-                                    viewModel.saveManualToken(manualTokenInput)
-                                    manualTokenInput = ""
-                                },
-                                enabled = !state.isAuthBusy && manualTokenInput.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = CyanPrimary,
-                                    contentColor = NavyDeep
-                                )
-                            ) {
-                                Text(if (state.isAuthBusy) "Verifying..." else "Save & Verify Token")
-                            }
+                    }
+                    if (state.hasPendingPkce || state.isAuthBusy) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "If browser stays stuck on http://127.0.0.1:.../callback?code=..., copy that URL and paste below:",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AmberWarning
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = callbackUrlInput,
+                            onValueChange = { callbackUrlInput = it },
+                            singleLine = true,
+                            label = { Text("Paste Redirect Callback URL") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.completeSignInFromCallbackUrl(callbackUrlInput)
+                                callbackUrlInput = ""
+                            },
+                            enabled = callbackUrlInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Complete Sign-In from URL", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -675,69 +480,6 @@ fun TrainingCenterScreen(
                 TrainingRunCard(run)
             }
         }
-
-        // --- 5. Collapsible Manual Colab Notebook Fallback ---
-        item {
-            VoiceCard(onClick = { showManualFallback = !showManualFallback }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Manual Colab Notebooks (Fallback)",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Export .ipynb or open Colab in browser if API access is unavailable",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-                    Icon(
-                        imageVector = if (showManualFallback) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = TextSecondary
-                    )
-                }
-            }
-        }
-
-        if (showManualFallback) {
-            item {
-                NotebookCard(
-                    badgeText = "Notebook 1 • openWakeWord",
-                    badgeColor = CyanPrimary,
-                    title = "Custom Wake-Word Training (hello_max.onnx)",
-                    instructions = "1. Export 01_wake_word_openwakeword.ipynb to Downloads or open Colab.\n" +
-                        "2. Mount Google Drive, set DATASET_DIR, and run all cells.",
-                    urlValue = wwUrlInput,
-                    onUrlChange = { wwUrlInput = it },
-                    onSaveUrl = { viewModel.saveWakeWordColabUrl(wwUrlInput) },
-                    onOpenColab = { openUrlInBrowser(wwUrlInput) },
-                    onExportNotebook = {
-                        viewModel.exportNotebookToDownloads(TrainingRepository.NOTEBOOK_WAKE_WORD)
-                    }
-                )
-            }
-            item {
-                NotebookCard(
-                    badgeText = "Notebook 2 • Voice Verification",
-                    badgeColor = PurpleAccent,
-                    title = "Personal Voice Verification (voice_verifier.onnx)",
-                    instructions = "1. Separate speaker-verification pipeline (no Python pickle on Android).\n" +
-                        "2. Passive acoustic verification remains vulnerable to replayed-voice attacks.",
-                    urlValue = vvUrlInput,
-                    onUrlChange = { vvUrlInput = it },
-                    onSaveUrl = { viewModel.saveVoiceVerifyColabUrl(vvUrlInput) },
-                    onOpenColab = { openUrlInBrowser(vvUrlInput) },
-                    onExportNotebook = {
-                        viewModel.exportNotebookToDownloads(TrainingRepository.NOTEBOOK_VOICE_VERIFY)
-                    }
-                )
-            }
-        }
     }
 }
 
@@ -813,71 +555,6 @@ private fun LiveJobConsoleCard(job: RemoteJobEntity) {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun NotebookCard(
-    badgeText: String,
-    badgeColor: Color,
-    title: String,
-    instructions: String,
-    urlValue: String,
-    onUrlChange: (String) -> Unit,
-    onSaveUrl: () -> Unit,
-    onOpenColab: () -> Unit,
-    onExportNotebook: () -> Unit
-) {
-    VoiceCard(borderColor = badgeColor.copy(alpha = 0.45f)) {
-        StatusBadge(text = badgeText, color = badgeColor)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = title, style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(text = instructions, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-        Spacer(modifier = Modifier.height(10.dp))
-        OutlinedTextField(
-            value = urlValue,
-            onValueChange = onUrlChange,
-            singleLine = true,
-            label = { Text("Colab Notebook URL") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = onSaveUrl,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Save Link")
-            }
-            Button(
-                onClick = onOpenColab,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = badgeColor,
-                    contentColor = NavyDeep
-                )
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Open Colab")
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = onExportNotebook,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(Icons.Rounded.Download, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Export .ipynb to Downloads")
         }
     }
 }
