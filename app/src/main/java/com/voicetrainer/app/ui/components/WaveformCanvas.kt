@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.voicetrainer.app.ui.theme.CyanPrimary
 import com.voicetrainer.app.ui.theme.NavyBorder
@@ -27,10 +28,11 @@ fun WaveformCanvas(
     isActive: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val isCompactHeight = LocalConfiguration.current.screenHeightDp < 520
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
+            .height(if (isCompactHeight) 84.dp else 132.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(NavySurface)
             .border(

@@ -58,6 +58,27 @@ class AppPreferences(context: Context) {
     )
     val colabVoiceVerifyUrl: StateFlow<String> = _colabVoiceVerifyUrl.asStateFlow()
 
+    private val _colabOAuthClientId = MutableStateFlow(
+        prefs.getString(KEY_COLAB_OAUTH_CLIENT_ID, "") ?: ""
+    )
+    val colabOAuthClientId: StateFlow<String> = _colabOAuthClientId.asStateFlow()
+
+    private val _colabOAuthBackendUrl = MutableStateFlow(
+        prefs.getString(KEY_COLAB_OAUTH_BACKEND_URL, DEFAULT_OAUTH_BACKEND_URL)
+            ?.takeIf { it.isNotBlank() } ?: DEFAULT_OAUTH_BACKEND_URL
+    )
+    val colabOAuthBackendUrl: StateFlow<String> = _colabOAuthBackendUrl.asStateFlow()
+
+    private val _colabPreferredSpecKey = MutableStateFlow(
+        prefs.getString(KEY_COLAB_PREFERRED_SPEC, "") ?: ""
+    )
+    val colabPreferredSpecKey: StateFlow<String> = _colabPreferredSpecKey.asStateFlow()
+
+    private val _colabAutoDeleteRuntime = MutableStateFlow(
+        prefs.getBoolean(KEY_COLAB_AUTO_DELETE_RUNTIME, true)
+    )
+    val colabAutoDeleteRuntime: StateFlow<Boolean> = _colabAutoDeleteRuntime.asStateFlow()
+
     fun setWakePhrase(phrase: String) {
         val cleaned = phrase.trim().ifBlank { AudioConfig.DEFAULT_WAKE_PHRASE }
         prefs.edit().putString(KEY_WAKE_PHRASE, cleaned).apply()
@@ -105,8 +126,31 @@ class AppPreferences(context: Context) {
         _colabVoiceVerifyUrl.value = cleaned
     }
 
+    fun setColabOAuthClientId(clientId: String) {
+        val cleaned = clientId.trim()
+        prefs.edit().putString(KEY_COLAB_OAUTH_CLIENT_ID, cleaned).apply()
+        _colabOAuthClientId.value = cleaned
+    }
+
+    fun setColabOAuthBackendUrl(url: String) {
+        val cleaned = url.trim().trimEnd('/').ifBlank { DEFAULT_OAUTH_BACKEND_URL }
+        prefs.edit().putString(KEY_COLAB_OAUTH_BACKEND_URL, cleaned).apply()
+        _colabOAuthBackendUrl.value = cleaned
+    }
+
+    fun setColabPreferredSpecKey(storageKey: String) {
+        prefs.edit().putString(KEY_COLAB_PREFERRED_SPEC, storageKey).apply()
+        _colabPreferredSpecKey.value = storageKey
+    }
+
+    fun setColabAutoDeleteRuntime(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_COLAB_AUTO_DELETE_RUNTIME, enabled).apply()
+        _colabAutoDeleteRuntime.value = enabled
+    }
+
     companion object {
         const val DEFAULT_COLAB_URL = "https://colab.research.google.com/"
+        const val DEFAULT_OAUTH_BACKEND_URL = "https://voice-trainer-oauth-broker.netlify.app"
         private const val KEY_WAKE_PHRASE = "wake_phrase"
         private const val KEY_DRIVE_SYNC_MODE = "drive_sync_mode"
         private const val KEY_DRIVE_FOLDER_URI = "drive_folder_uri"
@@ -115,6 +159,10 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_DRIVE_SYNC = "last_drive_sync"
         private const val KEY_COLAB_WAKE_WORD_URL = "colab_wake_word_url"
         private const val KEY_COLAB_VOICE_VERIFY_URL = "colab_voice_verify_url"
+        private const val KEY_COLAB_OAUTH_CLIENT_ID = "colab_oauth_client_id"
+        private const val KEY_COLAB_OAUTH_BACKEND_URL = "colab_oauth_backend_url"
+        private const val KEY_COLAB_PREFERRED_SPEC = "colab_preferred_spec"
+        private const val KEY_COLAB_AUTO_DELETE_RUNTIME = "colab_auto_delete_runtime"
 
         fun extractDriveFolderId(input: String): String {
             val trimmed = input.trim()

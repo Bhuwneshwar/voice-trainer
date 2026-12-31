@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -77,6 +78,8 @@ fun DashboardScreen(
         .collectAsState(initial = emptyList())
     val models by app.modelRepository.observeModels()
         .collectAsState(initial = emptyList())
+    val latestJob by app.remoteTrainingOrchestrator.observeLatestJob()
+        .collectAsState(initial = null)
     val wakePhrase by app.preferences.wakePhrase.collectAsState()
     val stats = remember(recordings) { DatasetStatsCalculator.compute(recordings) }
     val latestRun = trainingRuns.firstOrNull()
@@ -111,7 +114,11 @@ fun DashboardScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Voice Trainer",
-                            style = MaterialTheme.typography.headlineLarge
+                            style = if (LocalConfiguration.current.screenWidthDp < 340) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.headlineLarge
+                            }
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -120,10 +127,13 @@ fun DashboardScreen(
                             color = TextSecondary
                         )
                     }
-                    StatusBadge(
-                        text = if (latestRun != null) "Trained ${latestRun.modelVersion}" else "Not Trained",
-                        color = if (latestRun != null) EmeraldSuccess else AmberWarning
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val headerStatus = when {
+                        latestJob?.isActive == true -> "Training ${latestJob!!.progressPercent}%" to CyanPrimary
+                        latestRun != null -> "Trained ${latestRun.modelVersion}" to EmeraldSuccess
+                        else -> "Not Trained" to AmberWarning
+                    }
+                    StatusBadge(text = headerStatus.first, color = headerStatus.second)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
@@ -208,8 +218,16 @@ fun DashboardScreen(
             ) {
                 MetricTile(
                     label = "Training Status",
-                    value = latestRun?.modelVersion ?: "Idle",
-                    accentColor = if (latestRun != null) EmeraldSuccess else AmberWarning,
+                    value = when {
+                        latestJob?.isActive == true -> "${latestJob!!.progressPercent}%"
+                        latestRun != null -> latestRun.modelVersion
+                        else -> "Idle"
+                    },
+                    accentColor = when {
+                        latestJob?.isActive == true -> CyanPrimary
+                        latestRun != null -> EmeraldSuccess
+                        else -> AmberWarning
+                    },
                     icon = Icons.Rounded.Hub,
                     modifier = Modifier.weight(1f)
                 )

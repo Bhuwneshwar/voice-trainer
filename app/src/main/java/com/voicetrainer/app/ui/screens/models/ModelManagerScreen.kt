@@ -2,8 +2,11 @@ package com.voicetrainer.app.ui.screens.models
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
@@ -42,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voicetrainer.app.data.ModelEntity
@@ -60,6 +66,7 @@ import com.voicetrainer.app.ui.theme.TextSecondary
 
 @Composable
 fun ModelManagerScreen(
+    onOpenTester: () -> Unit = {},
     viewModel: ModelManagerViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -123,6 +130,39 @@ fun ModelManagerScreen(
         }
 
         item {
+            VoiceCard(borderColor = PurpleAccent.copy(alpha = 0.55f)) {
+                StatusBadge(text = "Real Audio • Bluetooth Mic", color = PurpleAccent)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Live Mic / WAV Tester",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Test hello_max.onnx + voice_verifier.onnx live with phone or Bluetooth headset mic, or score any saved WAV clip.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onOpenTester,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PurpleAccent,
+                        contentColor = NavyDeep
+                    )
+                ) {
+                    Icon(Icons.Rounded.BluetoothAudio, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open Live / WAV Tester", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+
+        item {
             VoiceCard(borderColor = CyanPrimary.copy(alpha = 0.4f)) {
                 Text(text = "Add Trained ONNX Model", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -155,6 +195,7 @@ fun ModelManagerScreen(
                         enabled = !state.isBusy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = CyanPrimary,
                             contentColor = NavyDeep
@@ -162,17 +203,18 @@ fun ModelManagerScreen(
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Import .onnx")
+                        Text("Import", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { showDownloadDialog = true },
                         enabled = !state.isBusy,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                     ) {
                         Icon(Icons.Rounded.CloudDownload, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Download URL")
+                        Text("URL", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (state.safFolderUri != null) {
@@ -193,15 +235,16 @@ fun ModelManagerScreen(
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ModelPipelineFilter.entries.forEach { f ->
                     FilterChip(
                         selected = state.filter == f,
                         onClick = { viewModel.setFilter(f) },
-                        label = { Text(f.label) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(f.label, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -367,6 +410,7 @@ private fun PipelineSelectorRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelCard(
     model: ModelEntity,
@@ -430,6 +474,7 @@ private fun ModelCard(
                 enabled = !isBusy && model.isValidOnnx,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (model.isActive) AmberWarning else EmeraldSuccess,
                     contentColor = NavyDeep
@@ -437,36 +482,37 @@ private fun ModelCard(
             ) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (model.isActive) "Deactivate" else "Activate")
+                Text(if (model.isActive) "Deactivate" else "Activate", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = onTestInference,
                 enabled = !isBusy && model.isValidOnnx,
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Test ONNX")
+                Text("Sanity Test", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             TextButton(onClick = onExportDownloads) {
                 Icon(Icons.Rounded.IosShare, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Export Downloads")
+                Text("Export", maxLines = 1, softWrap = false)
             }
             TextButton(onClick = onExportSaf) {
-                Text("Save As...")
+                Text("Save As...", maxLines = 1, softWrap = false)
             }
             TextButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, contentDescription = null, tint = CoralError)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Delete", color = CoralError)
+                Text("Delete", color = CoralError, maxLines = 1, softWrap = false)
             }
         }
     }

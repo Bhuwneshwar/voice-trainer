@@ -1,6 +1,11 @@
 package com.voicetrainer.app
 
 import android.app.Application
+import com.voicetrainer.app.colab.ColabAuthManager
+import com.voicetrainer.app.colab.ColabProxyClient
+import com.voicetrainer.app.colab.ColabPublicApiClient
+import com.voicetrainer.app.colab.ColabTokenStore
+import com.voicetrainer.app.colab.RemoteTrainingOrchestrator
 import com.voicetrainer.app.data.AppPreferences
 import com.voicetrainer.app.data.DatasetRepository
 import com.voicetrainer.app.data.VoiceTrainerDatabase
@@ -11,7 +16,7 @@ import com.voicetrainer.app.storage.LocalRecordingStore
 import com.voicetrainer.app.training.TrainingRepository
 
 /**
- * Application entry point holding shared local database, preferences, storage, sync, training, and ML repositories.
+ * Application entry point holding shared local database, preferences, storage, sync, training, Colab, and ML repositories.
  */
 class VoiceTrainerApp : Application() {
 
@@ -46,6 +51,23 @@ class VoiceTrainerApp : Application() {
             context = this,
             dao = database.modelDao(),
             preferences = preferences
+        )
+    }
+    val colabTokenStore: ColabTokenStore by lazy { ColabTokenStore(this) }
+    val colabAuthManager: ColabAuthManager by lazy { ColabAuthManager(this, colabTokenStore) }
+    val colabPublicApiClient: ColabPublicApiClient by lazy { ColabPublicApiClient() }
+    val colabProxyClient: ColabProxyClient by lazy { ColabProxyClient() }
+    val remoteTrainingOrchestrator: RemoteTrainingOrchestrator by lazy {
+        RemoteTrainingOrchestrator(
+            context = this,
+            preferences = preferences,
+            authManager = colabAuthManager,
+            publicApiClient = colabPublicApiClient,
+            proxyClient = colabProxyClient,
+            datasetRepository = datasetRepository,
+            trainingRepository = trainingRepository,
+            modelRepository = modelRepository,
+            remoteJobDao = database.remoteJobDao()
         )
     }
 

@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecordingEntity::class,
         UploadRecordEntity::class,
         TrainingRunEntity::class,
-        ModelEntity::class
+        ModelEntity::class,
+        RemoteJobEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class VoiceTrainerDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class VoiceTrainerDatabase : RoomDatabase() {
     abstract fun uploadRecordDao(): UploadRecordDao
     abstract fun trainingRunDao(): TrainingRunDao
     abstract fun modelDao(): ModelDao
+    abstract fun remoteJobDao(): RemoteJobDao
 
     companion object {
         @Volatile
@@ -102,6 +104,33 @@ abstract class VoiceTrainerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS remote_training_jobs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        preset TEXT NOT NULL,
+                        pipelineType TEXT NOT NULL,
+                        wakePhrase TEXT NOT NULL,
+                        modelFileName TEXT NOT NULL,
+                        modelVersion TEXT NOT NULL,
+                        runtimeName TEXT NOT NULL,
+                        runtimeSpecLabel TEXT NOT NULL,
+                        autoDeleteRuntime INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        progressPercent INTEGER NOT NULL,
+                        currentStep TEXT NOT NULL,
+                        logTail TEXT NOT NULL,
+                        errorMessage TEXT,
+                        createdAtMs INTEGER NOT NULL,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): VoiceTrainerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -109,7 +138,7 @@ abstract class VoiceTrainerDatabase : RoomDatabase() {
                     VoiceTrainerDatabase::class.java,
                     "voice_trainer.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -23,6 +23,15 @@ class TrainingRepository(
 ) {
     fun observeTrainingRuns(): Flow<List<TrainingRunEntity>> = dao.observeAll()
 
+    suspend fun importReportFromJson(jsonText: String): Result<TrainingRunEntity> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val entity = TrainingReportParser.parseReportJson(jsonText).getOrThrow()
+                dao.upsert(entity)
+                entity
+            }
+        }
+
     suspend fun importTrainingReportFromUri(uri: Uri): Result<TrainingRunEntity> =
         withContext(Dispatchers.IO) {
             runCatching {

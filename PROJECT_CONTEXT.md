@@ -49,13 +49,25 @@ app/src/main/java/com/voicetrainer/app/
 │   ├── FileHashUtil.kt                # SHA-256 checksum utility
 │   └── ZipDatasetExporter.kt          # ZIP dataset export with manifest.json
 ├── data/
-│   ├── VoiceTrainerDatabase.kt        # Room DB v4 (non-destructive MIGRATION_1_2, 2_3, 3_4)
+│   ├── VoiceTrainerDatabase.kt        # Room DB v5 (non-destructive MIGRATION_1_2, 2_3, 3_4, 4_5)
 │   ├── RecordingEntity.kt / Dao.kt    # Dataset recording metadata & SHA-256
 │   ├── UploadRecordEntity.kt / Dao.kt # Per-target Drive sync status & retry tracking
 │   ├── TrainingRunEntity.kt / Dao.kt  # Imported Colab evaluation reports
 │   ├── ModelEntity.kt / Dao.kt        # ONNX model versions, tensor signatures, active flags
+│   ├── RemoteJobEntity.kt / Dao.kt    # Headless Colab training jobs, progress & live log tail
 │   ├── DatasetRepository.kt           # Disk <-> Room sync & CRUD
-│   └── AppPreferences.kt              # SharedPreferences (wake phrase, SAF/REST config, Colab URLs)
+│   └── AppPreferences.kt              # SharedPreferences (wake phrase, SAF/REST, Colab prefs)
+├── colab/
+│   ├── MiniJson.kt                    # Pure-Kotlin RFC 8259 JSON parser/serializer
+│   ├── ColabModels.kt / JsonCodec.kt  # Typed models for colaboratory.googleapis.com v1/v1beta
+│   ├── ColabTokenStore.kt             # AndroidKeyStore AES-256-GCM encrypted OAuth token store
+│   ├── ColabAuthManager.kt            # PKCE loopback browser OAuth 2.0 + token refresh + manual token
+│   ├── ColabPublicApiClient.kt        # REST client (subscription, runtimespecs, runtimes LRO, delete)
+│   ├── JupyterProtocol.kt             # Jupyter Wire Protocol v5.3 framing & chunking helpers
+│   ├── ColabProxyClient.kt            # Runtime proxy chunked upload, /files download, WebSocket exec
+│   ├── TrainingScriptFactory.kt       # Fast Wake-Word, Full openWakeWord, & Voice Verification scripts
+│   ├── RemoteTrainingOrchestrator.kt  # End-to-end headless Colab job runner + auto-import
+│   └── RemoteTrainingWorker.kt        # WorkManager dataSync foreground worker for long training runs
 ├── dataset/
 │   └── DatasetStatsCalculator.kt      # Positive/negative counts, durations, size, quality totals
 ├── drive/

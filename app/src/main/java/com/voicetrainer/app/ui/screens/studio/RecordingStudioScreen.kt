@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -707,6 +709,7 @@ private fun QualitySummaryBlock(report: AudioQualityReport) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SavedClipCard(
     recording: RecordingEntity,
@@ -741,10 +744,11 @@ private fun SavedClipCard(
                     color = TextSecondary
                 )
             }
+            Spacer(modifier = Modifier.width(6.dp))
             StatusBadge(text = catLabel, color = catColor)
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {

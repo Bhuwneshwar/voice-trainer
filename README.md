@@ -12,6 +12,7 @@ See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the complete architecture, data
 - `dataset`: Positive/negative categorization (always user-selected), search/quality filters, statistics (`DatasetStatsCalculator`), and Recording Details editor.
 - `drive`: Zero-credential Google Drive sync via Android Storage Access Framework (`SafTreeSyncClient`) or user-provided OAuth token (`GoogleDriveRestClient`), SHA-256 deduplication (`DriveManifestCodec`), `dataset_manifest.json`, and WorkManager retryable uploads (`DriveSyncWorker`).
 - `training`: Bundled Colab notebooks (`colab/` & `assets/colab/`), manual Colab workflow launcher, and JSON training report parser (`TrainingReportParser`).
+- `colab`: Headless in-app Google Colab training engine using the official Colab Public API (`colaboratory.googleapis.com/v1beta`), AndroidKeyStore-encrypted OAuth 2.0 PKCE login (or manual token), Jupyter Runtime Proxy chunked upload/download + live WebSocket kernel execution, `TrainingScriptFactory` (Fast Wake-Word, Full `openWakeWord` with Piper TTS/RIRs/validation features, and Voice Verification), and WorkManager foreground worker (`RemoteTrainingWorker`).
 - `ml`: ONNX Runtime Android (`onnxruntime-android`) header inspection, tensor signature validation, sanity inference check (`OnnxModelValidator`), model activation, and assistant-app bundle export (`ModelRepository`).
 - `diagnostics`: In-app crash & logcat capture (`CrashAndLogcatManager`, isolated `:crash` `CrashActivity`, and Settings logcat exporter).
 - `ui`: Jetpack Compose Material 3 dark navy/cyan/purple theme across 8 screens: Dashboard, Recording Studio, Dataset Manager, Recording Details, Google Drive, Training Center, Model Manager, and Settings.
@@ -23,7 +24,18 @@ See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the complete architecture, data
 - **Known Limitations**: Passive acoustic speaker verification models remain susceptible to replayed-voice attacks and should not be used alone for high-security authentication.
 - **Android Compatibility**: Python `.pkl` files are rejected; both pipelines export standard ONNX models verified on-device via `onnxruntime-android`.
 
-## Colab Notebooks
+## Headless In-App Colab Training Setup (No Colab Website Required)
+
+Voice Trainer can run training directly inside the app via Google's official **Colab Public API** (`colaboratory.googleapis.com`) and the Jupyter runtime proxy (chunked ZIP upload + live WebSocket log streaming + automatic ONNX download and validation).
+
+1. In Google Cloud Console, enable **`colaboratory.googleapis.com`** on your project (note: API access may require allowlisting on your GCP project; otherwise Colab API returns HTTP `403` and you can use the built-in Manual Notebook fallback).
+2. Create a **Desktop App** OAuth 2.0 Client ID (or supply a temporary OAuth access token with `https://www.googleapis.com/auth/colaboratory` scope).
+3. In **Voice Trainer → Training Center → Colab API Connection**:
+   - Enter your **OAuth Client ID** (and optional Client Secret) and tap **Sign in with Google** (uses PKCE `S256` loopback redirect, encrypted at rest with AndroidKeyStore AES-256-GCM), **OR** paste an OAuth access token.
+   - Tap **Refresh GPUs** to verify your Colab subscription tier and eligible hardware specs (`CPU`, `T4`, etc.).
+4. Choose a preset (**Wake-Word Fast**, **Wake-Word Full openWakeWord**, or **Personal Voice Verification**) and tap **Start Training in App**.
+
+## Colab Notebooks (Manual Fallback)
 
 1. [01_wake_word_openwakeword.ipynb](colab/01_wake_word_openwakeword.ipynb) — Mounts Drive, validates `16 kHz / 16-bit / mono` WAVs, applies synthetic augmentation on training split, trains `openWakeWord` classifier, evaluates unseen test clips, and exports `hello_max.onnx` + `training_report_wakeword.json`.
 2. [02_personal_voice_verification.ipynb](colab/02_personal_voice_verification.ipynb) — Extracts `64`-bin Log-Mel features, trains a speaker verification CNN, evaluates unseen test clips, and exports `voice_verifier.onnx` + `voice_verifier_config.json` + `training_report_voice_verification.json`.

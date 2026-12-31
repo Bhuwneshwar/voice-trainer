@@ -44,6 +44,35 @@ class ModelRepository(
 
     fun observeModels(): Flow<List<ModelEntity>> = dao.observeAll()
 
+    suspend fun importFromLocalFile(
+        localFile: File,
+        displayName: String,
+        pipelineType: String,
+        version: String,
+        wakePhrase: String = preferences.wakePhrase.value,
+        sourceLabel: String = "Colab Remote"
+    ): Result<ModelEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(localFile.exists() && localFile.isFile) { "Downloaded ONNX file not found" }
+            val safeName = sanitizeModelFileName(displayName)
+            val tempFile = File(modelsDir, "tmp_${System.currentTimeMillis()}_$safeName")
+            try {
+                localFile.copyTo(tempFile, overwrite = true)
+                finalizeImportedFile(
+                    tempFile = tempFile,
+                    safeName = safeName,
+                    pipelineType = pipelineType,
+                    version = version,
+                    wakePhrase = wakePhrase,
+                    sourceLabel = sourceLabel
+                )
+            } catch (t: Throwable) {
+                if (tempFile.exists()) tempFile.delete()
+                throw t
+            }
+        }
+    }
+
     suspend fun importFromUri(
         uri: Uri,
         pipelineType: String,

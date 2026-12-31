@@ -18,6 +18,7 @@ sealed class Screen(
     data object GoogleDrive : Screen("drive", "Google Drive")
     data object TrainingCenter : Screen("training", "Training Center", isTopLevel = true)
     data object ModelManager : Screen("models", "Model Manager", isTopLevel = true)
+    data object ModelTester : Screen("tester", "Live & WAV Tester")
     data object Settings : Screen("settings", "Settings")
 
     companion object {
