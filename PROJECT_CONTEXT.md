@@ -7,7 +7,7 @@
 
 - **Application Name**: Voice Trainer
 - **Package ID**: `com.voicetrainer.app`
-- **Version in Gradle**: `0.1.0` (`versionCode = 1`) — `v0.1.0` published as initial GitHub release; `origin/main` is at `347536c` (with local uncommitted changes adding **Auto Negative Sound Collector**, **Studio BT mic routing**, **Pocket Mode**, and **dead-code / legacy-feature cleanup**).
+- **Version in Gradle**: `0.2.0` (`versionCode = 2`) — prepared for GitHub Release `v0.2.0` (superseding `v0.1.0`).
 - **Repository**: `https://github.com/Bhuwneshwar/voice-trainer`
 - **Public OAuth Broker URL** (non-secret default endpoint): `https://voice-trainer-oauth-broker.netlify.app`
 - **Primary Goal**: Collect high-quality voice recordings on Android (`WAV, PCM 16-bit, mono, 16 kHz`) manually (with Bluetooth headset mic support) or continuously in the background/screen-off pocket mode via **Auto Negative Collector** (`Silero VAD V5 ONNX` + `YAMNet TFLite`), organize Positive wake-phrase and Negative speech/noise datasets, train custom wake-word (`openWakeWord` → `hello_max.onnx`) and separate personal voice-verification (`voice_verifier.onnx`) models headlessly in Google Colab (without opening the Colab website), validate/manage ONNX models on-device, and test both models live (phone or Bluetooth headset mic) or on WAV clips.
